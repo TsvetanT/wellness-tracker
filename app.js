@@ -7,7 +7,7 @@ const fmt = n => Math.round(n).toLocaleString('en-US');
 const kg = n => (Math.round(n * 10) / 10).toFixed(1);
 const day = (s, o = { day: 'numeric', month: 'short' }) => new Date(...s.split('-').map((v, i) => v - (i === 1))).toLocaleDateString('en-GB', o);
 
-const fresh = () => ({ v: 1, person: null, plan: null, past: [], log: {}, split: null, workouts: {}, habits: [], ticks: {}, firstHour: 9, seen: [], theme: '', backedUp: null });
+const fresh = () => ({ v: 1, person: null, plan: null, past: [], log: {}, split: null, workouts: {}, habits: [], ticks: {}, seen: [], theme: '', backedUp: null });
 let db = fresh(), storageOk = true, skip = 0;
 try { db = { ...db, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { storageOk = false; }
 if (PREVIEW) skip = db.skip || 0;
