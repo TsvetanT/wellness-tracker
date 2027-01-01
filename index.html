@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- The browser itself blocks any attempt to send data to another site. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<title>Wellness tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wellness">
+<meta name="theme-color" content="#edd3c0">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view"></main>
+<nav id="tabs" hidden>
+<button data-tab="today">Today</button>
+<button data-tab="workout">Workout</button>
+<button data-tab="weight">Weight</button>
+<button data-tab="more">More</button>
+</nav>
+<div id="toast" role="status"></div>
+<dialog id="ask"><p id="ask-text"></p><div class="row"><button id="ask-no">Cancel</button><button id="ask-yes" class="main"></button></div></dialog>
+<script src="logic.js"></script>
+<script src="exercises.js"></script>
+<script src="workout.js"></script>
+<script src="reminders.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
