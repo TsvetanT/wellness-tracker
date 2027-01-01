@@ -90,7 +90,7 @@ function editSplit() {
 }
 function splitView() {
   const keep = () => { const at = scrollY; splitView(); scrollTo(0, at); };
-  const startField = `<label style="margin-top:20px">Day 1 is on<input type="date" id="start" value="${esc(draft.start)}" min="${today()}"></label>`;
+  const startField = dateField('start', 'Day 1 is on', draft.start, today());
   $('view').innerHTML = `<div class="hero"><h1>${db.split ? 'Edit split' : 'Build your split'}</h1><p>${draft.days.length}-day split. A day with no exercises is a rest day.</p></div>
 <section>${draft.days.map((d, i) => `<div class="day"><h2>Day ${i + 1}</h2><p class="${d.items.length ? '' : 'soft'}">${d.items.length ? d.items.map(esc).join(', ') : 'Rest day'}</p><div class="row"><button data-pick="${i}">${d.items.length ? 'Change exercises' : 'Add exercises'}</button><button data-drop="${i}" style="flex:none" ${draft.days.length === 1 ? 'disabled' : ''} aria-label="Remove day ${i + 1}">Remove</button></div></div>`).join('')}
 <button id="addday" class="wide" ${draft.days.length >= 31 ? 'disabled' : ''}>Add day ${draft.days.length + 1}</button>

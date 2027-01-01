@@ -1,5 +1,5 @@
 // Keeps a full copy of the app on the phone. Change VERSION with every release.
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const CACHE = 'weekly-weight-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'logic.js', 'exercises.js', 'workout.js', 'reminders.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

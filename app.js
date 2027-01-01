@@ -37,6 +37,13 @@ function ask(text, yes, act) {
 // Open the calendar from anywhere on a date field. Phones do it by themselves, computers only from the small icon.
 document.addEventListener('click', e => { if (e.target.type === 'date') try { e.target.showPicker(); } catch {} });
 
+// The browser's own date field orders dates by its language, so it lies invisible over our DD.MM.YYYY text.
+const dmy = s => s ? s.split('-').reverse().join('.') : '';
+const calIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14v12H3zM3 9h14M7 2.5V6M13 2.5V6"/></svg>';
+const dateField = (id, label, value, min, max = '') => `<label>${label}<span class="datebox"><span>${dmy(value) || 'Pick a date'}</span>${calIcon}<input id="${id}" type="date" required value="${esc(value)}" min="${min}" max="${max}"></span></label>`;
+const paintDate = el => { const box = el.closest('.datebox'); if (box) box.firstElementChild.textContent = dmy(el.value) || 'Pick a date'; };
+for (const ev of ['input', 'change']) document.addEventListener(ev, e => { if (e.target.type === 'date') paintDate(e.target); });
+
 /* ---------- setup and goal form ---------- */
 const personFields = p => `
 <fieldset class="pick two"><legend>Sex, used in the calorie formula</legend>
@@ -46,7 +53,7 @@ ${['male', 'female'].map(s => `<label><input type="radio" name="sex" value="${s}
 ${ACTIVITY.map((a, i) => `<label><input type="radio" name="activity" value="${i + 1}" ${p.activity === i + 1 ? 'checked' : ''} required><span>${i + 1}. ${a.name}<small>${a.hint}</small></span></label>`).join('')}</fieldset>`;
 const goalFields = g => `
 <div class="row"><label>Weight now, kg<input id="from" inputmode="decimal" required value="${esc(g.from ?? '')}"></label><label>Goal weight, kg<input id="goal" inputmode="decimal" required value="${esc(g.goal ?? '')}"></label></div>
-<label>Goal date<input id="until" type="date" required min="${addDays(today(), 7)}" max="${addDays(today(), 728)}"></label>
+${dateField('until', 'Goal date', '', addDays(today(), 7), addDays(today(), 728))}
 <div class="chips" style="margin:-4px 0 16px">${[4, 8, 12, 16].map(w => `<button type="button" data-weeks="${w}">${w} weeks</button>`).join('')}</div>`;
 
 const howLong = n => { const w = Math.floor(n / 7), d = n % 7; return `${w} week${w === 1 ? '' : 's'}${d ? ` and ${d} day${d === 1 ? '' : 's'}` : ''}`; };
@@ -89,12 +96,12 @@ ${first ? '<label class="file wide" style="display:block">Restore a backup<input
     if (bad) { $('outcome').innerHTML = '<p class="soft">Fill in the numbers to see your plan.</p>'; return; }
     const plan = startPlan(person, { ...goal, start: today() }, first ? 0 : learned());
     const issues = checkPlan(person, goal), pace = (goal.from - goal.goal) / (goal.days / 7);
-    $('outcome').innerHTML = (issues[0]?.block ? '' : `<h2>${fmt(plan.limit)} kcal a day to start</h2><p>${pace === 0 ? 'Hold your weight' : `${pace > 0 ? 'Lose' : 'Gain'} ${Math.round(Math.abs(pace) * 1000)} g a week`} until ${day(planEnd(plan), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}. That is ${howLong(goal.days)}. You burn about ${fmt(plan.burn)} kcal a day.</p>`)
+    $('outcome').innerHTML = (issues[0]?.block ? '' : `<h2>${fmt(plan.limit)} kcal a day to start</h2><p>${pace === 0 ? 'Hold your weight' : `${pace > 0 ? 'Lose' : 'Gain'} ${Math.round(Math.abs(pace) * 1000)} g a week`} until ${day(planEnd(plan), { weekday: 'long' })}, ${dmy(planEnd(plan))}. That is ${howLong(goal.days)}. You burn about ${fmt(plan.burn)} kcal a day.</p>`)
       + issues.map(i => `<p class="err">${esc(i.text)}</p>${i.weeks ? `<button type="button" id="usew">Use ${i.weeks} weeks</button>` : ''}`).join('');
-    if ($('usew')) $('usew').onclick = () => { f.until.value = addDays(today(), issues[0].weeks * 7); show(); };
+    if ($('usew')) $('usew').onclick = () => { f.until.value = addDays(today(), issues[0].weeks * 7); paintDate(f.until); show(); };
   };
   f.oninput = show; f.until.onchange = show; show();
-  document.querySelectorAll('[data-weeks]').forEach(b => b.onclick = () => { f.until.value = addDays(today(), b.dataset.weeks * 7); show(); });
+  document.querySelectorAll('[data-weeks]').forEach(b => b.onclick = () => { f.until.value = addDays(today(), b.dataset.weeks * 7); paintDate(f.until); show(); });
   f.onsubmit = e => {
     e.preventDefault();
     const [person, goal] = read();
@@ -142,7 +149,7 @@ function todayView() {
   const p = db.plan, now = today(), list = db.log[shown] || [], eaten = list.reduce((a, e) => a + e.kcal, 0);
   const limit = limitOn(shown), left = limit - eaten, isToday = shown === now, week = weighWeek(p, now), done = lastPoint(p).week >= p.weeks;
   const title = isToday ? 'Today' : day(shown, { weekday: 'short', day: 'numeric', month: 'short' });
-  $('view').innerHTML = `<div class="hero"><div class="row between"><button id="prev" aria-label="Previous day">Back</button><label class="jump"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14v12H3zM3 9h14M7 2.5V6M13 2.5V6"/></svg>${title}<input type="date" id="jump" aria-label="Go to a date" max="${now}" value="${shown}"></label><button id="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>Next</button></div>
+  $('view').innerHTML = `<div class="hero"><div class="row between"><button id="prev" aria-label="Previous day">Back</button><label class="jump">${calIcon}${title}<input type="date" id="jump" aria-label="Go to a date" max="${now}" value="${shown}"></label><button id="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>Next</button></div>
 <div class="big">${fmt(Math.abs(left))}</div><strong>kcal ${left < 0 ? 'over the limit' : 'left'}</strong>
 <div class="bar"><i style="width:${clamp(eaten / limit * 100, 0, 100)}%"></i></div><div>${fmt(eaten)} eaten of ${fmt(limit)}</div></div>
 <section>
