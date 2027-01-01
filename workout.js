@@ -85,18 +85,20 @@ function detail(d) {
 /* ---------- split builder ---------- */
 function editSplit() {
   draft = db.split ? { days: db.split.days.map(d => ({ id: d.id, items: [...d.items] })) } : { days: [{ id: 1, items: [] }], start: today() };
+  draft.start ||= today();
   editing = 'split'; render(); scrollTo(0, 0);
 }
 function splitView() {
   const keep = () => { const at = scrollY; splitView(); scrollTo(0, at); };
+  const startField = `<label style="margin-top:20px">Day 1 is on<input type="date" id="start" value="${esc(draft.start)}" min="${today()}"></label>`;
   $('view').innerHTML = `<div class="hero"><h1>${db.split ? 'Edit split' : 'Build your split'}</h1><p>${draft.days.length}-day split. A day with no exercises is a rest day.</p></div>
 <section>${draft.days.map((d, i) => `<div class="day"><h2>Day ${i + 1}</h2><p class="${d.items.length ? '' : 'soft'}">${d.items.length ? d.items.map(esc).join(', ') : 'Rest day'}</p><div class="row"><button data-pick="${i}">${d.items.length ? 'Change exercises' : 'Add exercises'}</button><button data-drop="${i}" style="flex:none" ${draft.days.length === 1 ? 'disabled' : ''} aria-label="Remove day ${i + 1}">Remove</button></div></div>`).join('')}
 <button id="addday" class="wide" ${draft.days.length >= 31 ? 'disabled' : ''}>Add day ${draft.days.length + 1}</button>
-${db.split ? '<label class="ticks" style="margin-top:20px;display:flex;gap:12px;align-items:center;font-weight:500"><input type="checkbox" id="again"><span style="text-decoration:none">Start again from day 1 today</span></label>' : `<label style="margin-top:20px">Day 1 is on<input type="date" id="start" value="${esc(draft.start)}" min="${today()}"></label>`}
+${db.split ? '<label class="ticks" style="margin-top:20px;display:flex;gap:12px;align-items:center;font-weight:500"><input type="checkbox" id="again"><span style="text-decoration:none">Start again from day 1</span></label>' + (draft.again ? startField : '') : startField}
 <p class="err" id="err" role="alert"></p><button id="savesplit" class="main wide">Save split</button><button id="cancelsplit" class="wide">Cancel</button></section>
 <dialog id="picker"><h2 id="ptitle"></h2><input id="find" placeholder="Search or type your own" aria-label="Search exercises" maxlength="60" autocomplete="off"><div id="list" class="ticks"></div><button id="pdone" class="main wide">Done</button></dialog>`;
   if (draft.again) $('again').checked = true;
-  if ($('again')) $('again').onchange = e => draft.again = e.target.checked;
+  if ($('again')) $('again').onchange = e => { draft.again = e.target.checked; keep(); };
   if ($('start')) $('start').onchange = e => draft.start = e.target.value;
   document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pick(draft.days[b.dataset.pick], +b.dataset.pick + 1, keep));
   document.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => {
@@ -109,9 +111,9 @@ ${db.split ? '<label class="ticks" style="margin-top:20px;display:flex;gap:12px;
     if (!draft.days.some(d => d.items.length)) { $('err').textContent = 'Add exercises to at least one day.'; return; }
     const now = today(), days = draft.days;
     if (!db.split || draft.again) {
-      const date = draft.again || !(draft.start >= now) ? now : draft.start;
+      const date = draft.start >= now ? draft.start : now;
       db.split = { anchor: { date, idx: 0 }, days };
-      if (draft.again) delete db.workouts[now];
+      if (draft.again && date === now) delete db.workouts[now];
     } else db.split = changeSplit(db.split, db.workouts, now, days);
     if (db.workouts[now] && !closed(db.workouts[now]) && !db.workouts[now].moved) delete db.workouts[now];
     editing = draft = null; $('toast').className = ''; save(); go('workout');

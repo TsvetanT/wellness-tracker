@@ -27,13 +27,17 @@ function maintenance({ sex, age, height, activity }, kg) {
   return (10 * kg + 6.25 * height - 5 * age + (sex === 'male' ? 5 : -161)) * ACTIVITY[activity - 1].f;
 }
 
-const planEnd = p => addDays(p.start, p.weeks * 7);
+// A plan runs for any number of days. `weeks` is its number of weigh-ins: one a week, and the last one
+// on the goal date itself, 4 to 10 days after the one before. Plans saved before 1.4.0 have no `days`.
+const span = p => p.days ?? p.weeks * 7;
+const dueDay = (p, week) => week >= p.weeks ? span(p) : week * 7;
+const planEnd = p => addDays(p.start, span(p));
 // Planned weight a number of days into the plan: a straight line from start to goal.
-const planned = (p, day) => p.from + (p.goal - p.from) * clamp(day / (p.weeks * 7), 0, 1);
+const planned = (p, day) => p.from + (p.goal - p.from) * clamp(day / span(p), 0, 1);
 
 // Problems with a plan. `block` stops it, otherwise it is only a warning.
 function checkPlan(person, p) {
-  const out = [], m = person.height / 100, pace = (p.from - p.goal) / p.weeks;
+  const out = [], m = person.height / 100, pace = (p.from - p.goal) / (span(p) / 7);
   const lowest = Math.ceil(18.5 * m * m * 10) / 10;
   if (p.goal < p.from && p.goal < lowest)
     out.push({ block: true, text: `${p.goal} kg is under the healthy range for your height. The lowest goal is ${lowest} kg.` });
@@ -53,26 +57,27 @@ function checkPlan(person, p) {
 }
 
 // `learned` is how far your real burn was from the formula in an earlier plan.
-const startPlan = (person, { from, goal, weeks, start }, learned = 0) => {
+const startPlan = (person, { from, goal, weeks, days = weeks * 7, start }, learned = 0) => {
   const burn = maintenance(person, from) + learned;
-  const limit = Math.max(MIN_LIMIT[person.sex], round10(burn - (from - goal) * KCAL_PER_KG / (weeks * 7)));
-  return { from, goal, weeks, start, burn, startLimit: limit, limit, checkins: [] };
+  const limit = Math.max(MIN_LIMIT[person.sex], round10(burn - (from - goal) * KCAL_PER_KG / days));
+  return { from, goal, days, weeks: Math.max(1, Math.round(days / 7)), start, burn, startLimit: limit, limit, checkins: [] };
 };
 
 const lastPoint = p => p.checkins.at(-1) || { week: 0, date: p.start, weight: p.from };
 // Which weekly weigh-in `date` belongs to. It opens one day early. 0 = nothing to log yet.
 function weighWeek(p, date) {
-  const w = Math.min(p.weeks, Math.floor((daysBetween(p.start, date) + 1) / 7));
+  const day = daysBetween(p.start, date) + 1;
+  const w = day >= span(p) ? p.weeks : Math.min(p.weeks - 1, Math.floor(day / 7));
   return w > lastPoint(p).week ? w : 0;
 }
-const nextWeighDate = p => addDays(p.start, (lastPoint(p).week + 1) * 7);
+const nextWeighDate = p => addDays(p.start, dueDay(p, lastPoint(p).week + 1));
 
 // One weigh-in: compare with the goal for that week and set the next daily limit.
 // `eaten` is the average logged calories, or null if too few days were logged.
 function weighIn(person, p, { weight, date, eaten = null }) {
   const prev = lastPoint(p), week = weighWeek(p, date);
   const day = daysBetween(p.start, date), days = Math.max(1, daysBetween(prev.date, date));
-  const target = planned(p, day > week * 7 + 1 ? day : week * 7);
+  const target = planned(p, Math.max(dueDay(p, week), day > dueDay(p, week) + 1 ? day : 0));
   const gap = weight - target; // above zero = heavier than planned
 
   // What this week says you really burn, blended in slowly since early changes are partly water.
@@ -80,7 +85,7 @@ function weighIn(person, p, { weight, date, eaten = null }) {
   const guess = maintenance(person, weight);
   const burn = clamp(p.burn + LEARN * (seen - p.burn), guess * 0.75, guess * 1.25);
 
-  const daysLeft = Math.max(7, p.weeks * 7 - day);
+  const daysLeft = Math.max(7, span(p) - day);
   const ideal = burn - (weight - p.goal) * KCAL_PER_KG / daysLeft;
   let change = clamp(ideal - p.limit, -MAX_STEP, MAX_STEP);
   if (Math.abs(gap) <= ON_TRACK_KG) change = 0;
@@ -145,7 +150,7 @@ function keyPoints(p, workouts) {
   const out = [], down = p.goal < p.from, total = Math.abs(p.goal - p.from);
   if (total >= 1) for (const [q, name] of [[0.25, 'A quarter of the way'], [0.5, 'Halfway'], [0.75, 'Three quarters'], [1, 'Goal weight']]) {
     const kg = p.from + (p.goal - p.from) * q, hit = p.checkins.find(c => down ? c.weight <= kg + 1e-9 : c.weight >= kg - 1e-9);
-    out.push({ key: `${p.start}:${p.goal}:${q}`, name, kg, date: hit ? hit.date : addDays(p.start, Math.round(p.weeks * 7 * q)), done: !!hit });
+    out.push({ key: `${p.start}:${p.goal}:${q}`, name, kg, date: hit ? hit.date : addDays(p.start, Math.round(span(p) * q)), done: !!hit });
   }
   const dates = Object.keys(workouts).filter(d => workouts[d].finished).sort();
   for (const n of [1, 10, 25, 50, 100, 200, 365]) {
@@ -164,4 +169,4 @@ function randomPick(list, slot) {
   return order[slot % n];
 }
 
-if (typeof module !== 'undefined') module.exports = { maintenance, planned, checkPlan, startPlan, weighWeek, nextWeighDate, weighIn, undoWeighIn, averageEaten, addDays, daysBetween, isoDate, planEnd, splitDays, plannedDay, changeSplit, keyPoints, randomPick };
+if (typeof module !== 'undefined') module.exports = { maintenance, planned, checkPlan, startPlan, weighWeek, nextWeighDate, weighIn, undoWeighIn, averageEaten, addDays, daysBetween, isoDate, planEnd, dueDay, splitDays, plannedDay, changeSplit, keyPoints, randomPick };

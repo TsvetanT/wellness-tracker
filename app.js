@@ -34,6 +34,9 @@ function ask(text, yes, act) {
   $('ask').showModal();
 }
 
+// Open the calendar from anywhere on a date field. Phones do it by themselves, computers only from the small icon.
+document.addEventListener('click', e => { if (e.target.type === 'date') try { e.target.showPicker(); } catch {} });
+
 /* ---------- setup and goal form ---------- */
 const personFields = p => `
 <fieldset class="pick two"><legend>Sex, used in the calorie formula</legend>
@@ -43,10 +46,12 @@ ${['male', 'female'].map(s => `<label><input type="radio" name="sex" value="${s}
 ${ACTIVITY.map((a, i) => `<label><input type="radio" name="activity" value="${i + 1}" ${p.activity === i + 1 ? 'checked' : ''} required><span>${i + 1}. ${a.name}<small>${a.hint}</small></span></label>`).join('')}</fieldset>`;
 const goalFields = g => `
 <div class="row"><label>Weight now, kg<input id="from" inputmode="decimal" required value="${esc(g.from ?? '')}"></label><label>Goal weight, kg<input id="goal" inputmode="decimal" required value="${esc(g.goal ?? '')}"></label></div>
-<label>Weeks to get there<input id="weeks" inputmode="numeric" required value="${esc(g.weeks ?? '')}"></label>`;
+<label>Goal date<input id="until" type="date" required min="${addDays(today(), 7)}" max="${addDays(today(), 728)}"></label>
+<div class="chips" style="margin:-4px 0 16px">${[4, 8, 12, 16].map(w => `<button type="button" data-weeks="${w}">${w} weeks</button>`).join('')}</div>`;
 
+const howLong = n => { const w = Math.floor(n / 7), d = n % 7; return `${w} week${w === 1 ? '' : 's'}${d ? ` and ${d} day${d === 1 ? '' : 's'}` : ''}`; };
 const readPerson = f => ({ sex: f.sex.value, age: num(f.age.value), height: num(f.height.value), activity: +f.activity.value });
-const readGoal = f => ({ from: num(f.from.value), goal: num(f.goal.value), weeks: num(f.weeks.value) });
+const readGoal = f => ({ from: num(f.from.value), goal: num(f.goal.value), days: f.until.value ? daysBetween(today(), f.until.value) : NaN });
 function personError(p) {
   if (!p.sex) return 'Pick male or female.';
   if (!(p.age >= 18 && p.age <= 100)) return 'Age must be between 18 and 100. The formula is for adults.';
@@ -57,7 +62,7 @@ function personError(p) {
 function goalError(g) {
   if (!(g.from >= 35 && g.from <= 300)) return 'Enter your weight now in kg.';
   if (!(g.goal >= 35 && g.goal <= 300)) return 'Enter your goal weight in kg.';
-  if (!(g.weeks >= 1 && g.weeks <= 104 && Number.isInteger(g.weeks))) return 'Weeks must be a whole number from 1 to 104.';
+  if (!(g.days >= 7 && g.days <= 728)) return 'Pick a goal date at least a week from now and within two years.';
   return '';
 }
 function installHint() {
@@ -72,7 +77,7 @@ function setupView() {
   const first = !db.person, g = first ? {} : { from: lastPoint(db.plan).weight };
   const p = db.person || {};
   $('view').innerHTML = `<div class="hero"><h1>${first ? 'Set your goal' : 'New goal'}</h1><p>You get a goal weight for every week and a daily calorie limit that adjusts to your weigh-ins.</p></div>
-<section>${installHint()}<form id="setup" novalidate>${first ? personFields(p) : ''}${goalFields(g)}
+<section>${first ? installHint() : ''}<form id="setup" novalidate>${first ? personFields(p) : ''}${goalFields(g)}
 <div class="note" id="outcome" aria-live="polite"></div><p class="err" id="err" role="alert"></p>
 <button class="main wide">Start today</button>${first ? '' : '<button type="button" id="cancel" class="wide">Cancel</button>'}</form>
 ${first ? '<label class="file wide" style="display:block">Restore a backup<input id="restore" type="file" accept=".json,application/json" hidden></label>' : ''}</section>`;
@@ -83,12 +88,13 @@ ${first ? '<label class="file wide" style="display:block">Restore a backup<input
     $('err').textContent = '';
     if (bad) { $('outcome').innerHTML = '<p class="soft">Fill in the numbers to see your plan.</p>'; return; }
     const plan = startPlan(person, { ...goal, start: today() }, first ? 0 : learned());
-    const issues = checkPlan(person, goal), pace = (goal.from - goal.goal) / goal.weeks;
-    $('outcome').innerHTML = (issues[0]?.block ? '' : `<h2>${fmt(plan.limit)} kcal a day to start</h2><p>${pace === 0 ? 'Hold your weight' : `${pace > 0 ? 'Lose' : 'Gain'} ${Math.round(Math.abs(pace) * 1000)} g a week`} until ${day(planEnd(plan))}. You burn about ${fmt(plan.burn)} kcal a day.</p>`)
+    const issues = checkPlan(person, goal), pace = (goal.from - goal.goal) / (goal.days / 7);
+    $('outcome').innerHTML = (issues[0]?.block ? '' : `<h2>${fmt(plan.limit)} kcal a day to start</h2><p>${pace === 0 ? 'Hold your weight' : `${pace > 0 ? 'Lose' : 'Gain'} ${Math.round(Math.abs(pace) * 1000)} g a week`} until ${day(planEnd(plan), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}. That is ${howLong(goal.days)}. You burn about ${fmt(plan.burn)} kcal a day.</p>`)
       + issues.map(i => `<p class="err">${esc(i.text)}</p>${i.weeks ? `<button type="button" id="usew">Use ${i.weeks} weeks</button>` : ''}`).join('');
-    if ($('usew')) $('usew').onclick = () => { f.weeks.value = issues[0].weeks; show(); };
+    if ($('usew')) $('usew').onclick = () => { f.until.value = addDays(today(), issues[0].weeks * 7); show(); };
   };
-  f.oninput = show; show();
+  f.oninput = show; f.until.onchange = show; show();
+  document.querySelectorAll('[data-weeks]').forEach(b => b.onclick = () => { f.until.value = addDays(today(), b.dataset.weeks * 7); show(); });
   f.onsubmit = e => {
     e.preventDefault();
     const [person, goal] = read();
@@ -136,14 +142,14 @@ function todayView() {
   const p = db.plan, now = today(), list = db.log[shown] || [], eaten = list.reduce((a, e) => a + e.kcal, 0);
   const limit = limitOn(shown), left = limit - eaten, isToday = shown === now, week = weighWeek(p, now), done = lastPoint(p).week >= p.weeks;
   const title = isToday ? 'Today' : day(shown, { weekday: 'short', day: 'numeric', month: 'short' });
-  $('view').innerHTML = `<div class="hero"><div class="row between"><button id="prev" aria-label="Previous day">Back</button><strong>${title}</strong><button id="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>Next</button></div>
+  $('view').innerHTML = `<div class="hero"><div class="row between"><button id="prev" aria-label="Previous day">Back</button><label class="jump"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14v12H3zM3 9h14M7 2.5V6M13 2.5V6"/></svg>${title}<input type="date" id="jump" aria-label="Go to a date" max="${now}" value="${shown}"></label><button id="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>Next</button></div>
 <div class="big">${fmt(Math.abs(left))}</div><strong>kcal ${left < 0 ? 'over the limit' : 'left'}</strong>
 <div class="bar"><i style="width:${clamp(eaten / limit * 100, 0, 100)}%"></i></div><div>${fmt(eaten)} eaten of ${fmt(limit)}</div></div>
 <section>
-${result ? `<div class="note" role="status">${resultNote(result)}</div>` : ''}
-${week && isToday ? `<form class="note" id="weigh" novalidate><h2>Week ${week} weigh-in</h2><p>The goal for this week is ${kg(planned(p, week * 7))} kg. Weigh yourself in the morning, before eating.</p>
+${result && isToday ? `<div class="note" role="status">${resultNote(result)}</div>` : ''}
+${week && isToday ? `<form class="note" id="weigh" novalidate><h2>Week ${week} weigh-in</h2><p>The goal for this week is ${kg(planned(p, dueDay(p, week)))} kg. Weigh yourself in the morning, before eating.</p>
 <div class="row"><input id="w" inputmode="decimal" aria-label="Weight in kg" placeholder="Weight in kg"><button class="main">Save</button></div><p class="err" id="werr" role="alert"></p></form>` : ''}
-${done && isToday ? `<div class="note"><h2>Your ${p.weeks} weeks are done</h2><p>Set a new goal, or enter the same weight twice to hold where you are.</p><button id="newgoal" class="main wide">Set a new goal</button></div>` : ''}
+${done && isToday ? `<div class="note"><h2>Your plan is done</h2><p>Set a new goal, or use the same weight as now and as your goal to stay where you are.</p><button id="newgoal" class="main wide">Set a new goal</button></div>` : ''}
 ${isToday ? reachedNote() : ''}<h2>Add food</h2><form id="food" novalidate><div class="row"><input id="kcal" inputmode="numeric" aria-label="Calories" placeholder="kcal" style="flex:0 1 110px"><input id="name" aria-label="Food name, optional" placeholder="Food, optional" maxlength="60" autocomplete="off"></div><p class="err" id="ferr" role="alert"></p><button class="main wide" style="margin-top:10px">Add</button></form>
 <div class="chips">${favourites().map((e, i) => `<button data-fav="${i}">${esc(e.name)} ${fmt(e.kcal)}</button>`).join('')}</div></section>
 ${isToday ? `<section style="padding-block:0">${workoutCard()}${habitCard()}</section>` : ''}
@@ -151,6 +157,7 @@ ${isToday ? `<section style="padding-block:0">${workoutCard()}${habitCard()}</se
   if ($('wyes')) { $('wyes').onclick = saidYes; $('wno').onclick = saidNo; }
   bindHabits();
   if ($('towork')) $('towork').onclick = () => go('workout');
+  $('jump').onchange = e => { const d = e.target.value; if (d) { shown = d > now ? now : d; render(); } };
   $('prev').onclick = () => { shown = addDays(shown, -1); render(); };
   $('next').onclick = () => { shown = addDays(shown, 1); render(); };
   $('food').onsubmit = e => {
@@ -179,13 +186,13 @@ ${isToday ? `<section style="padding-block:0">${workoutCard()}${habitCard()}</se
 /* ---------- weight ---------- */
 function weightView() {
   const p = db.plan, last = lastPoint(p), moved = Math.abs(last.weight - p.from), next = nextWeighDate(p), open = last.week < p.weeks;
-  const rows = Array.from({ length: p.weeks }, (_, i) => ({ w: i + 1, goal: planned(p, (i + 1) * 7), c: p.checkins.find(c => c.week === i + 1) }));
+  const rows = Array.from({ length: p.weeks }, (_, i) => ({ w: i + 1, goal: planned(p, dueDay(p, i + 1)), c: p.checkins.find(c => c.week === i + 1) }));
   $('view').innerHTML = `<div class="hero"><strong>Last weigh-in, ${day(last.date)}</strong><div class="big">${kg(last.weight)}</div><strong>kg, ${moved < 0.05 ? 'starting weight' : `${kg(moved)} ${last.weight < p.from ? 'lost' : 'gained'} since ${day(p.start)}`}</strong>
-<p style="margin:14px 0 0">${open ? `Next goal is ${kg(planned(p, (last.week + 1) * 7))} kg on ${day(next, { weekday: 'long', day: 'numeric', month: 'short' })}.` : 'This plan is finished.'}</p></div>
+<p style="margin:14px 0 0">${open ? `Next goal is ${kg(planned(p, dueDay(p, last.week + 1)))} kg on ${day(next, { weekday: 'long', day: 'numeric', month: 'short' })}.` : 'This plan is finished.'}</p></div>
 <section><h2>Path to ${kg(p.goal)} kg</h2><svg id="chart" role="img" aria-label="Your weigh-ins against the planned weight. The same numbers are in the table below."></svg><div id="tip" class="soft">Tap the chart to read a week.</div></section>
 ${keyPointList()}
 <section><table><thead><tr><th>Week</th><th>Goal kg</th><th>You kg</th><th>Daily kcal after</th></tr></thead><tbody>
-${rows.map(r => `<tr><td>${r.w}, ${day(addDays(p.start, r.w * 7))}</td><td>${kg(r.goal)}</td><td><b>${r.c ? kg(r.c.weight) : ''}</b></td><td>${r.c ? fmt(r.c.after) : ''}</td></tr>`).join('')}</tbody></table>
+${rows.map(r => `<tr><td>${r.w}, ${day(addDays(p.start, dueDay(p, r.w)))}</td><td>${kg(r.goal)}</td><td><b>${r.c ? kg(r.c.weight) : ''}</b></td><td>${r.c ? fmt(r.c.after) : ''}</td></tr>`).join('')}</tbody></table>
 ${p.checkins.length ? '<button id="undo" class="wide">Undo last weigh-in</button>' : ''}<button id="newgoal" class="wide">Set a new goal</button></section>`;
   if ($('undo')) $('undo').onclick = () => ask(`Remove the ${kg(last.weight)} kg weigh-in? Your limit goes back to ${fmt(last.before)} kcal, and you can enter it again on Today.`, 'Remove', () => { db.plan = undoWeighIn(p); result = null; save(); render(); });
   $('newgoal').onclick = () => { editing = 'goal'; render(); };
@@ -196,22 +203,22 @@ function drawChart() {
   const p = db.plan, W = svg.clientWidth, H = 250, L = 38, R = 44, T = 16, B = 28;
   const pts = [{ week: 0, date: p.start, weight: p.from }, ...p.checkins];
   const all = [...pts.map(c => c.weight), p.goal], lo = Math.floor(Math.min(...all) - 0.5), hi = Math.ceil(Math.max(...all) + 0.5);
-  const x = w => L + (W - L - R) * Math.min(w / p.weeks, 1), y = v => T + (H - T - B) * (hi - v) / (hi - lo);
+  const total = dueDay(p, p.weeks) / 7, x = w => L + (W - L - R) * Math.min(w / total, 1), y = v => T + (H - T - B) * (hi - v) / (hi - lo);
   const wk = c => c.week && daysBetween(p.start, c.date) / 7, step = Math.ceil((hi - lo) / 4), ticks = [];
   for (let v = lo; v <= hi; v += step) ticks.push(v);
   const every = Math.ceil(p.weeks / 8), end = pts.at(-1);
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')
-    + Array.from({ length: p.weeks + 1 }, (_, i) => i).filter(i => i % every === 0).map(i => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${i ? i : 'Start'}</text>`).join('')
-    + `<line x1="${x(0)}" y1="${y(p.from)}" x2="${x(p.weeks)}" y2="${y(p.goal)}" stroke="var(--soft)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/><text x="${W - R + 8}" y="${y(p.goal) + 4}">Goal</text>`
+    + Array.from({ length: Math.floor(total) + 1 }, (_, i) => i).filter(i => i % every === 0).map(i => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${i ? i : 'Start'}</text>`).join('')
+    + `<line x1="${x(0)}" y1="${y(p.from)}" x2="${x(total)}" y2="${y(p.goal)}" stroke="var(--soft)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/><text x="${W - R + 8}" y="${y(p.goal) + 4}">Goal</text>`
     + `<polyline points="${pts.map(c => `${x(wk(c))},${y(c.weight)}`).join(' ')}" fill="none" stroke="var(--mark)" stroke-width="2.5" stroke-linejoin="round"/>`
     + pts.map(c => `<circle cx="${x(wk(c))}" cy="${y(c.weight)}" r="5" fill="var(--mark)" stroke="var(--bg)" stroke-width="2"/>`).join('')
     + (end.week && end.week < p.weeks ? `<text x="${x(wk(end)) + 2}" y="${Math.min(y(end.weight) + 22, H - B - 4)}" text-anchor="middle" style="fill:var(--ink);font-weight:700">You</text>` : '')
     + `<line id="cross" y1="${T}" y2="${H - B}" stroke="var(--ink)" visibility="hidden"/>`;
   svg.onpointermove = svg.onpointerdown = e => {
-    const w = clamp(Math.round((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * p.weeks), 0, p.weeks), c = pts.find(c => c.week === w);
-    $('cross').setAttribute('x1', x(w)); $('cross').setAttribute('x2', x(w)); $('cross').setAttribute('visibility', 'visible');
-    $('tip').textContent = `${w ? 'Week ' + w : 'Start'}: goal ${kg(planned(p, w * 7))} kg${c ? `, you ${kg(c.weight)} kg` : ''}`;
+    const w = clamp(Math.round((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * total), 0, p.weeks), at = x(dueDay(p, w) / 7), c = pts.find(c => c.week === w);
+    $('cross').setAttribute('x1', at); $('cross').setAttribute('x2', at); $('cross').setAttribute('visibility', 'visible');
+    $('tip').textContent = `${w ? 'Week ' + w : 'Start'}: goal ${kg(planned(p, dueDay(p, w)))} kg${c ? `, you ${kg(c.weight)} kg` : ''}`;
   };
 }
 
@@ -257,7 +264,7 @@ async function backup() {
 }
 function validBackup(d) {
   const n = (...v) => v.every(Number.isFinite), date = s => /^\d{4}-\d\d-\d\d$/.test(s);
-  const plan = p => n(p.from, p.goal, p.weeks, p.burn, p.limit, p.startLimit) && p.weeks >= 1 && p.weeks <= 104 && date(p.start)
+  const plan = p => n(p.from, p.goal, p.weeks, p.burn, p.limit, p.startLimit) && p.weeks >= 1 && p.weeks <= 104 && (p.days === undefined || (p.days >= 7 && p.days <= 728)) && date(p.start)
     && p.checkins.every(c => n(c.week, c.weight, c.target, c.before, c.after, c.burnBefore) && date(c.date));
   return d.v === 1 && !personError(d.person) && n(d.person.activity) && ACTIVITY[d.person.activity - 1] && MIN_LIMIT[d.person.sex] && plan(d.plan) && d.past.every(plan)
     && Object.entries(d.log).every(([k, l]) => date(k) && l.every(e => n(e.kcal) && typeof e.name === 'string'))

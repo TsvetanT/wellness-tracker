@@ -49,3 +49,5 @@ nav button{padding-inline:4px}
 #picker{width:min(460px,94vw);max-width:none}
 .note .ticks label:first-child{border-top:0}a.file{display:block;color:inherit;text-decoration:none;margin-top:10px}li.ok b::before{content:'Reached. ';font-weight:400}
 .now-item{font-size:24px;line-height:1.25;font-weight:650;overflow-wrap:anywhere}
+input[type=date]{-webkit-appearance:none;appearance:none;cursor:pointer;padding-inline:12px}
+.hero .jump{position:relative;flex:none;display:flex;align-items:center;gap:8px;min-height:48px;margin:0;padding:0 10px;font-size:16px;cursor:pointer}.jump svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}.jump input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}.jump:focus-within{outline:3px solid var(--on);border-radius:12px}
