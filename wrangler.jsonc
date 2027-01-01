@@ -1,0 +1,10 @@
+{
+  // The small service that wakes the phones at reminder time. Cloudflare reads this file to set it up.
+  "name": "wellness-tracker",
+  "main": "sender/worker.js",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "triggers": { "crons": ["0 * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "BOX", "class_name": "Box" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Box"] }]
+}

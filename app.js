@@ -14,7 +14,7 @@ if (PREVIEW) skip = db.skip || 0;
 const today = () => addDays(isoDate(), skip);
 function save() {
   if (PREVIEW) db.skip = skip;
-  try { localStorage.setItem(KEY, JSON.stringify(db)); storageOk = true; }
+  try { localStorage.setItem(KEY, JSON.stringify(db)); storageOk = true; if (!PREVIEW) saveCopy(db).catch(() => {}); }
   catch { storageOk = false; if (!PREVIEW) toast('Could not save on this phone. Free some space or leave private mode.'); }
 }
 
@@ -258,7 +258,7 @@ ${PREVIEW ? '<p class="soft">Backup works in the installed app, not in this prev
   };
   if ($('backup')) $('backup').onclick = backup;
   if ($('restore')) $('restore').onchange = restore;
-  $('wipe').onclick = () => ask('Erase your goal, weigh-ins and food log from this phone? This cannot be undone.', 'Erase', () => { db = fresh(); skip = 0; draft = null; result = null; save(); shown = today(); go('today'); });
+  $('wipe').onclick = () => ask('Erase your goal, weigh-ins and food log from this phone? This cannot be undone.', 'Erase', () => { if (popupsOn()) popupsStop(); db = fresh(); skip = 0; draft = null; result = null; save(); shown = today(); go('today'); });
 }
 async function backup() {
   const copy = { ...db, backedUp: today() };
@@ -320,6 +320,8 @@ if (!PREVIEW && 'serviceWorker' in navigator) {
     reg = r; if (r.waiting && navigator.serviceWorker.controller) offer(r.waiting);
     r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); });
   }).catch(() => {});
+  if (db.plan) saveCopy(db).catch(() => {});
+  if (SENDER && popupsOn()) connect().catch(() => {}); // keeps the address and time zone fresh
 }
 if (PREVIEW) {
   const box = document.createElement('div'); box.id = 'skip';

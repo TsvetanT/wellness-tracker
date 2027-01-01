@@ -1,13 +1,9 @@
 // Daily list, key points, and reminders through the phone's calendar. Uses the helpers in app.js.
 const clock = h => `${String(h).padStart(2, '0')}:00`;
-const HOURS = [10, 14, 18, 22];
 
 // The reminder for this moment. `again` moves on to another one when you ask for it.
 let again = 0;
-function slotNow() {
-  const h = new Date().getHours();
-  return dayNo(today()) * 4 + Math.max(0, HOURS.findLastIndex(x => x <= h));
-}
+const slotNow = () => slotNumber(today(), new Date().getHours());
 function habitCard() {
   if (!db.habits.length) return '<div class="note"><h2>Reminders</h2><p>Add the things you want to be reminded of. The app picks one at random every 4 hours.</p><button id="tolist" class="wide">Make your list</button></div>';
   const h = randomPick(db.habits, slotNow() + again), done = (db.ticks[today()] || []).includes(h.id);
@@ -36,16 +32,18 @@ function remindersSection() {
   const iPhone = /iPhone|iPad/.test(navigator.userAgent), file = 'reminders-10.ics';
   const google = h => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: 'Wellness check-in', details: 'Did you do your workout today? Open Wellness to see your reminder.',
     dates: `${today().replaceAll('-', '')}T${clock(h).replace(':', '')}00/${today().replaceAll('-', '')}T${clock(h).slice(0, 2)}1000`, recur: 'RRULE:FREQ=DAILY' });
-  return `<section><h2>Your reminders</h2><p>Add anything you want to be reminded of. At 10:00, 14:00, 18:00 and 22:00 Today switches to another one, picked at random.</p>
-<ul>${db.habits.map((h, i) => `<li><span>${esc(h.name)}</span><button data-rm="${i}" aria-label="Remove ${esc(h.name)}">Remove</button></li>`).join('')}</ul>
-<form id="addhabit" class="row" style="margin-top:10px"><input id="hname" placeholder="For example, drink water" aria-label="New item" maxlength="60" autocomplete="off"><button class="main" style="flex:none">Add</button></form></section>
-<section><h2>Reminders at 10:00, 14:00, 18:00 and 22:00</h2><p>Your phone's calendar does the reminding, so it works offline. The reminder only says "Wellness check-in". Open the app to see your workout and the reminder picked for that moment.</p>
+  const calendar = `<p>Your phone's calendar does the reminding, so it works offline. The reminder only says "Wellness check-in". Open the app to see your workout and the reminder picked for that moment.</p>
 ${PREVIEW ? '<p class="soft">Adding them to your calendar works in the installed app, not in this preview.</p>'
     : iPhone ? `<a class="file" target="_blank" rel="noopener" href="${file}">Add all 4 to my calendar</a><button id="copyics" class="wide" style="margin-top:10px">Copy the link</button><p class="soft" style="margin-top:10px">Needs internet this one time. If nothing opens, copy the link and paste it into Safari.</p>`
     : `${HOURS.map(h => `<a class="file" target="_blank" rel="noopener" href="${esc(google(h))}">Add ${clock(h)} to Google Calendar</a>`).join('')}<p class="soft" style="margin-top:10px">Needs internet this one time. Press Save on each, and set its notification to "At time of event".</p>`}
-<p class="soft">If you added reminders at other times before, delete those from your calendar.</p></section>`;
+<p class="soft">If you added reminders at other times before, delete those from your calendar.</p>`;
+  return `<section><h2>Your reminders</h2><p>Add anything you want to be reminded of. At 10:00, 14:00, 18:00 and 22:00 Today switches to another one, picked at random.</p>
+<ul>${db.habits.map((h, i) => `<li><span>${esc(h.name)}</span><button data-rm="${i}" aria-label="Remove ${esc(h.name)}">Remove</button></li>`).join('')}</ul>
+<form id="addhabit" class="row" style="margin-top:10px"><input id="hname" placeholder="For example, drink water" aria-label="New item" maxlength="60" autocomplete="off"><button class="main" style="flex:none">Add</button></form></section>
+${SENDER && !PREVIEW ? `${popupSection()}<section><details><summary>Use the phone's calendar instead</summary>${calendar}</details></section>` : `<section><h2>Reminders at 10:00, 14:00, 18:00 and 22:00</h2>${calendar}</section>`}`;
 }
 function bindReminders() {
+  bindPopups();
   const at = act => { const y = scrollY; act(); save(); render(); scrollTo(0, y); };
   $('addhabit').onsubmit = e => { e.preventDefault(); const name = $('hname').value.trim(); if (name) at(() => db.habits.push({ id: db.habits.reduce((m, h) => Math.max(m, h.id), Date.now()) + 1, name })); };
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
